@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#05070f">
-<title>Qwen4 35B-A3B UD-Q4_K_XL · Christmas Snow Globe</title>
+<title>Christmas Snow Globe — a tiny winter village</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   html, body { height: 100%; overflow: hidden; background: #05070f; }
@@ -28,7 +28,6 @@
     text-shadow: 0 0 24px rgba(255, 190, 90, .35), 0 2px 10px rgba(0,0,0,.8);
   }
   #title p { margin-top: 4px; font-size: 12px; letter-spacing: 2px; color: #8fa0c8; text-transform: uppercase; }
-  #title #credit { margin-top: 7px; font-size: 10px; letter-spacing: 1.6px; color: #66759c; }
 
   #hint {
     position: fixed; left: 18px; bottom: 16px; z-index: 5; pointer-events: none;
@@ -73,7 +72,6 @@
 <div id="title">
   <h1>Christmas Snow Globe</h1>
   <p>a tiny village under the snow</p>
-  <p id="credit">built with Qwen4 35B-A3B UD-Q4_K_XL</p>
 </div>
 <div id="hint">drag to orbit &nbsp;·&nbsp; scroll to zoom &nbsp;·&nbsp; double-click the globe to shake it</div>
 <button id="shakeBtn">❄ Shake the globe</button>
@@ -690,17 +688,21 @@ const smokes = [];
   const rimMat = new THREE.ShaderMaterial({
     uniforms: {},
     vertexShader: `
-      varying vec3 vN; varying vec3 vV;
+      varying vec3 vN; varying vec3 vV; varying float vWY;
       void main() {
         vN = normalize(normalMatrix * normal);
+        vWY = (modelMatrix * vec4(position, 1.0)).y;
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
         vV = normalize(-mv.xyz);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `
-      varying vec3 vN; varying vec3 vV;
+      varying vec3 vN; varying vec3 vV; varying float vWY;
       void main() {
         float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 3.0);
+        // fade the rim out where the glass sinks into the base, so no
+        // bright ring line flares at the junction from grazing angles
+        f *= smoothstep(1.7, 3.8, vWY);
         gl_FragColor = vec4(vec3(0.62, 0.78, 1.0) * f * 1.1, f * 0.5);
       }`,
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -710,11 +712,21 @@ const smokes = [];
   rim.renderOrder = 11;
   globe.add(rim);
 
-  // snow piled where the glass meets the base
-  const seam = new THREE.Mesh(new THREE.TorusGeometry(8.32, 0.24, 12, 72), MAT.snow);
-  seam.rotation.x = Math.PI / 2;
-  seam.position.y = 1.55;
-  globe.add(seam);
+  // snow collar filling the joint where the glass enters the wooden base:
+  // a smooth slope instead of a slot + poking ring, so no hard white line
+  // shows from the side and it blends into the ground from above
+  const collarPts = [
+    new THREE.Vector2(8.30, 1.56),
+    new THREE.Vector2(8.40, 1.66),
+    new THREE.Vector2(8.50, 1.80),
+    new THREE.Vector2(8.58, 1.93),
+    new THREE.Vector2(8.62, 2.02),
+  ];
+  const collar = new THREE.Mesh(
+    new THREE.LatheGeometry(collarPts, 96),
+    new THREE.MeshStandardMaterial({ color: 0xf4f8ff, roughness: 0.92, side: THREE.DoubleSide }));
+  collar.receiveShadow = true;
+  globe.add(collar);
 }
 
 {
